@@ -4,7 +4,7 @@ Offer scheduling only after a one-shot fetch works or when the user explicitly a
 
 Options:
 
-- **OpenClaw**: Prefer this when the user already works in OpenClaw or asks for agent-run recurring jobs. Create a repeatable command that exports `TWITTER_API_KEY`, runs `scripts/twitter_monitor.py`, then performs any requested Feishu sync.
+- **OpenClaw**: Prefer this when the user already works in OpenClaw or asks for agent-run recurring jobs. Create a repeatable command that loads `BLIPBIRD_API_KEY` from the scheduler’s secret store, runs `scripts/twitter_monitor.py --provider blipbird`, then performs any requested Feishu sync.
 - **Codex automation**: Use when the current environment supports reminders/automations and the user wants the agent thread to wake up and run the job.
 - **cron**: Use for simple Linux/macOS shell schedules.
 - **launchd**: Use for persistent macOS user jobs when cron is not appropriate.

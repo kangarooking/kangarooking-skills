@@ -1,6 +1,6 @@
 # X Querying Notes
 
-Use `twitterapi.io` advanced search with concise queries. The API follows X advanced-search-like syntax well enough for:
+Use X advanced search with concise queries. The API follows X advanced-search-like syntax well enough for:
 
 ```text
 ("AI agent" OR "Claude Code") lang:en since:2026-06-06 -filter:replies min_faves:20

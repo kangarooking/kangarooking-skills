@@ -1,17 +1,17 @@
-# twitterapi.io Setup
+# X Advanced Search Setup
 
-Use `twitterapi.io` advanced search for one-shot X/Twitter account fetches.
+[TwitterAPI.io shut down on December 19, 2026](https://twitterapi.io/). For live reads, set a separate Blipbird key and add `--provider blipbird` to each command, including scheduled jobs. Remove any legacy `--api-key` argument. The old command never forwards an existing credential to a new host. Test keys return samples and live reads can incur charges.
 
 Required environment variable:
 
 ```bash
-export TWITTER_API_KEY="..."
+export BLIPBIRD_API_KEY="..."
 ```
 
-Default command:
+One-shot command:
 
 ```bash
-python scripts/twitter_monitor.py --accounts sama --pages 1 --format json
+python scripts/twitter_monitor.py --provider blipbird --accounts sama --pages 1 --format json
 ```
 
 Use `--pages` to cap cursor pagination. Keep the default at `1` unless the user asks for a deeper pull or confirms an API-cost tradeoff.
@@ -19,9 +19,9 @@ Use `--pages` to cap cursor pagination. Keep the default at `1` unless the user 
 Useful variants:
 
 ```bash
-python scripts/twitter_monitor.py --accounts sama,elonmusk --pages 2 --format csv
-python scripts/twitter_monitor.py --accounts-file assets/accounts.example.json --since-hours 24
-python scripts/twitter_monitor.py --accounts sama --since-date 2026-04-27 --until-date 2026-04-27
+python scripts/twitter_monitor.py --provider blipbird --accounts sama,elonmusk --pages 2 --format csv
+python scripts/twitter_monitor.py --provider blipbird --accounts-file assets/accounts.example.json --since-hours 24
+python scripts/twitter_monitor.py --provider blipbird --accounts sama --since-date 2026-04-27 --until-date 2026-04-27
 ```
 
 The script accepts handles with or without `@`, comma-separated lists, and `x.com` or `twitter.com` profile URLs.
