@@ -9,24 +9,18 @@ Use this skill to find X posts that significantly outperform the author's follow
 
 ## Quick Start
 
-Run the bundled script from this skill directory:
+[TwitterAPI.io has shut down](https://twitterapi.io/). For live searches, confirm the user wants to use Blipbird and set `BLIPBIRD_API_KEY` in the local environment. Test keys return samples. Each live query type can incur charges.
 
 ```bash
-python3 scripts/search_x_viral_topic.py --topic "AI agent" --days 7 --max-followers 50000 --min-engagement 100 --limit 50 --format markdown
+python3 scripts/search_x_viral_topic.py --provider blipbird --topic "AI agent" --days 7 --max-followers 50000 --min-engagement 100 --limit 50 --format markdown
 ```
 
-Required environment:
-
-```bash
-export TWITTERAPI_IO_KEY="..."
-```
-
-`TWITTER_API_KEY` is also accepted for compatibility with existing `ai-trend-search` workflows.
+Remove any legacy `--api-key` argument when switching. The script never sends `TWITTERAPI_IO_KEY` or `TWITTER_API_KEY` to Blipbird. Use `--dry-run` to inspect the queries or `--input-json` to rank saved results without a key.
 
 ## Workflow
 
 1. Convert the user's niche into short query clusters. Prefer exact phrases and product/category terms.
-2. Search `twitterapi.io` advanced search using both `Top` and `Latest`.
+2. Run advanced search with both `Top` and `Latest`.
 3. Keep broad authority-account search off by default; low-fan discovery should not be dominated by official or celebrity accounts.
 4. Extract tweet metrics and author follower count.
 5. Filter:

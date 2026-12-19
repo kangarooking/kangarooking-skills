@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fetch recent X/Twitter posts through twitterapi.io and write JSON or CSV."""
+"""Fetch recent X/Twitter posts through X advanced search and write JSON or CSV."""
 
 from __future__ import annotations
 
@@ -19,7 +19,10 @@ from pathlib import Path
 from typing import Any
 
 
-API_BASE = "https://api.twitterapi.io/twitter/tweet/advanced_search"
+SEARCH_URLS = {
+    "twitterapi.io": "https://api.twitterapi.io/twitter/tweet/advanced_search",
+    "blipbird": "https://api.blipbird.com/twitter/tweet/advanced_search",
+}
 UTC = timezone.utc
 
 FIELDNAMES = [
@@ -131,8 +134,9 @@ def get_json(url: str, api_key: str, params: dict[str, str], timeout: int) -> di
     query = urllib.parse.urlencode(params)
     request = urllib.request.Request(
         f"{url}?{query}",
-        headers={"X-API-Key": api_key, "Accept": "application/json"},
+        headers={"Accept": "application/json"},
     )
+    request.add_unredirected_header("X-API-Key", api_key)
     with urllib.request.urlopen(request, timeout=timeout) as response:
         return json.loads(response.read().decode("utf-8"))
 
@@ -147,14 +151,17 @@ def fetch_tweets(account: str, api_key: str, args: argparse.Namespace) -> list[d
             params["cursor"] = cursor
 
         try:
-            data = get_json(API_BASE, api_key, params, args.timeout)
+            data = get_json(SEARCH_URLS[args.provider], api_key, params, args.timeout)
         except urllib.error.HTTPError as exc:
-            body = exc.read().decode("utf-8", errors="replace")
-            raise RuntimeError(f"twitterapi.io HTTP {exc.code} for @{account}: {body}") from exc
+            if exc.code == 410 and args.provider == "twitterapi.io":
+                raise RuntimeError("TwitterAPI.io shut down (HTTP 410). Use --provider blipbird with BLIPBIRD_API_KEY.") from exc
+            raise RuntimeError(f"{args.provider} HTTP {exc.code} for @{account}") from exc
         except urllib.error.URLError as exc:
-            raise RuntimeError(f"twitterapi.io request failed for @{account}: {exc.reason}") from exc
+            raise RuntimeError(f"{args.provider} request failed for @{account}: {exc.reason}") from exc
 
-        page_tweets = data.get("tweets") or []
+        if not isinstance(data, dict) or data.get("status") == "error":
+            raise RuntimeError(f"{args.provider} search failed for @{account}")
+        page_tweets = data.get("tweets")
         if not isinstance(page_tweets, list):
             raise RuntimeError(f"unexpected tweets payload for @{account}: {type(page_tweets).__name__}")
         tweets.extend(page_tweets)
@@ -221,10 +228,12 @@ def default_output(fmt: str) -> Path:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Fetch recent X/Twitter posts through twitterapi.io.")
+    parser = argparse.ArgumentParser(description="Fetch recent X/Twitter posts through X advanced search.")
     parser.add_argument("--accounts", nargs="*", help="X account ids, @handles, URLs, or comma-separated values.")
     parser.add_argument("--accounts-file", help="JSON file containing a list of account ids.")
-    parser.add_argument("--api-key", default=os.getenv("TWITTER_API_KEY"), help="twitterapi.io API key. Defaults to TWITTER_API_KEY.")
+    parser.add_argument("--provider", choices=SEARCH_URLS, default="twitterapi.io",
+                        help="Use blipbird with BLIPBIRD_API_KEY for live searches. TwitterAPI.io has shut down.")
+    parser.add_argument("--api-key", help="Legacy twitterapi.io key only.")
     parser.add_argument("--pages", type=int, default=1, help="Maximum cursor pages per account. Default: 1.")
     since_group = parser.add_mutually_exclusive_group()
     since_group.add_argument("--since-hours", type=int, help="Only fetch posts newer than this many hours.")
@@ -242,8 +251,16 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
-    if not args.api_key:
-        parser.error("missing API key. Set TWITTER_API_KEY or pass --api-key.")
+    if args.provider == "blipbird":
+        if args.api_key is not None:
+            parser.error("--api-key is for twitterapi.io only. Set BLIPBIRD_API_KEY instead.")
+        args.api_key = os.getenv("BLIPBIRD_API_KEY", "").strip()
+        if not args.api_key:
+            parser.error("Set BLIPBIRD_API_KEY for --provider blipbird.")
+    else:
+        args.api_key = args.api_key or os.getenv("TWITTER_API_KEY")
+        if not args.api_key:
+            parser.error("TwitterAPI.io has shut down. Use --provider blipbird with BLIPBIRD_API_KEY.")
     if args.pages < 1:
         parser.error("--pages must be >= 1")
     if args.since_hours and args.since_hours < 1:

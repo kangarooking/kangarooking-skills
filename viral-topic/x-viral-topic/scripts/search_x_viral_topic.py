@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Find low-follower viral posts on X/Twitter via twitterapi.io."""
+"""Find low-follower viral posts on X/Twitter via advanced search."""
 
 from __future__ import annotations
 
@@ -15,7 +15,10 @@ import urllib.request
 from typing import Any
 
 
-API_URL = "https://api.twitterapi.io/twitter/tweet/advanced_search"
+SEARCH_URLS = {
+    "twitterapi.io": "https://api.twitterapi.io/twitter/tweet/advanced_search",
+    "blipbird": "https://api.blipbird.com/twitter/tweet/advanced_search",
+}
 USER_AGENT = "account-growth-x-viral-topic/0.1"
 
 
@@ -30,7 +33,9 @@ def as_int(value: Any, default: int = 0) -> int:
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--api-key", default=os.getenv("TWITTERAPI_IO_KEY") or os.getenv("TWITTER_API_KEY") or "")
+    parser.add_argument("--provider", choices=SEARCH_URLS, default="twitterapi.io",
+                        help="Use blipbird with BLIPBIRD_API_KEY for live searches. TwitterAPI.io has shut down.")
+    parser.add_argument("--api-key", help="Legacy twitterapi.io key only.")
     parser.add_argument("--topic", default="")
     parser.add_argument("--query", action="append", default=[], help="Advanced-search query. Can be repeated.")
     parser.add_argument("--days", type=int, default=7)
@@ -43,10 +48,19 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--lang", default="en")
     parser.add_argument("--include-replies", action="store_true")
     parser.add_argument("--include-unknown-followers", action="store_true")
-    parser.add_argument("--input-json", help="Load a twitterapi.io response or list of tweets from a local JSON file.")
+    parser.add_argument("--input-json", help="Load a search response or list of tweets from a local JSON file.")
     parser.add_argument("--format", choices=["json", "markdown"], default="json")
     parser.add_argument("--dry-run", action="store_true")
-    return parser.parse_args()
+    args = parser.parse_args()
+    if args.provider == "blipbird":
+        if args.api_key is not None:
+            parser.error("--api-key is for twitterapi.io only. Set BLIPBIRD_API_KEY instead.")
+        args.api_key = os.getenv("BLIPBIRD_API_KEY", "").strip()
+        if not (args.api_key or args.input_json or args.dry_run):
+            parser.error("Set BLIPBIRD_API_KEY for --provider blipbird.")
+    else:
+        args.api_key = args.api_key or os.getenv("TWITTERAPI_IO_KEY") or os.getenv("TWITTER_API_KEY") or ""
+    return args
 
 
 def redacted_args(args: argparse.Namespace) -> dict[str, Any]:
@@ -94,20 +108,27 @@ def build_queries(args: argparse.Namespace) -> list[str]:
     return [" ".join(parts)]
 
 
-def fetch_query(api_key: str, query: str, query_type: str) -> dict[str, Any]:
+def fetch_query(api_key: str, query: str, query_type: str, provider: str = "twitterapi.io") -> dict[str, Any]:
     params = urllib.parse.urlencode({"query": query, "queryType": query_type})
     request = urllib.request.Request(
-        f"{API_URL}?{params}",
-        headers={"X-API-Key": api_key, "Accept": "application/json", "User-Agent": USER_AGENT},
+        f"{SEARCH_URLS[provider]}?{params}",
+        headers={"Accept": "application/json", "User-Agent": USER_AGENT},
         method="GET",
     )
+    request.add_unredirected_header("X-API-Key", api_key)
     try:
         with urllib.request.urlopen(request, timeout=30) as response:
             data = response.read().decode("utf-8")
     except urllib.error.HTTPError as exc:
-        detail = exc.read().decode("utf-8", errors="replace")
-        raise RuntimeError(f"HTTP {exc.code}: {detail[:300]}") from exc
-    return json.loads(data)
+        if exc.code == 410 and provider == "twitterapi.io":
+            raise RuntimeError("TwitterAPI.io shut down (HTTP 410). Use --provider blipbird with BLIPBIRD_API_KEY.") from exc
+        raise RuntimeError(f"HTTP {exc.code}: {exc.reason}") from exc
+    payload = json.loads(data)
+    if isinstance(payload, dict) and payload.get("status") == "error":
+        raise RuntimeError(f"{provider} search failed")
+    if provider == "blipbird" and not (isinstance(payload, dict) and isinstance(payload.get("tweets"), list)):
+        raise RuntimeError("Unexpected blipbird search response")
+    return payload
 
 
 def extract_tweets(payload: Any) -> list[dict[str, Any]]:
@@ -253,7 +274,7 @@ def collect_tweets(args: argparse.Namespace) -> tuple[list[dict[str, Any]], list
         tweets = load_input(args.input_json)
         return tweets, [{"source": "input_json", "ok": True, "count": len(tweets), "error": ""}], queries
     if not args.api_key:
-        raise RuntimeError("Set TWITTERAPI_IO_KEY or TWITTER_API_KEY, or use --input-json")
+        raise RuntimeError("TwitterAPI.io has shut down. Use --provider blipbird with BLIPBIRD_API_KEY or --input-json.")
 
     query_types = [item.strip() for item in args.query_types.split(",") if item.strip()]
     statuses: list[dict[str, Any]] = []
@@ -262,9 +283,9 @@ def collect_tweets(args: argparse.Namespace) -> tuple[list[dict[str, Any]], list
     for query in queries:
         for query_type in query_types:
             try:
-                payload = fetch_query(args.api_key, query, query_type)
+                payload = fetch_query(args.api_key, query, query_type, args.provider)
                 batch = extract_tweets(payload)
-                statuses.append({"source": "twitterapi.io", "query": query, "query_type": query_type, "ok": True, "count": len(batch), "error": ""})
+                statuses.append({"source": args.provider, "query": query, "query_type": query_type, "ok": True, "count": len(batch), "error": ""})
                 for tweet in batch:
                     tid = tweet_id(tweet)
                     key = tid or json.dumps(tweet, sort_keys=True)[:200]
@@ -272,7 +293,7 @@ def collect_tweets(args: argparse.Namespace) -> tuple[list[dict[str, Any]], list
                         seen.add(key)
                         tweets.append(tweet)
             except Exception as exc:
-                statuses.append({"source": "twitterapi.io", "query": query, "query_type": query_type, "ok": False, "count": 0, "error": str(exc)})
+                statuses.append({"source": args.provider, "query": query, "query_type": query_type, "ok": False, "count": 0, "error": str(exc)})
     return tweets, statuses, queries
 
 

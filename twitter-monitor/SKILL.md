@@ -1,6 +1,6 @@
 ---
 name: twitter-monitor
-description: Fetch recent posts from one or more X/Twitter accounts through twitterapi.io, output structured JSON/CSV records, optionally sync records to Feishu/Lark Bitable through feishu-cli, and optionally guide recurring execution through OpenClaw, Codex automations, cron, or launchd. Use when the user wants to monitor X bloggers, collect recent tweets, export tweet metrics, append tweets to Feishu Bitable, or set up a scheduled Twitter/X account tracking workflow.
+description: Fetch recent posts from one or more X/Twitter accounts via advanced search, output structured JSON/CSV records, optionally sync records to Feishu/Lark Bitable through feishu-cli, and optionally guide recurring execution through OpenClaw, Codex automations, cron, or launchd. Use when the user wants to monitor X bloggers, collect recent tweets, export tweet metrics, append tweets to Feishu Bitable, or set up a scheduled Twitter/X account tracking workflow.
 ---
 
 # Twitter Monitor
@@ -10,7 +10,7 @@ description: Fetch recent posts from one or more X/Twitter accounts through twit
 Use this skill as an execution workflow, not as a long-running daemon. First complete a one-shot fetch, then offer optional Feishu sync and scheduling only when useful.
 
 1. Ask for X/Twitter account ids when missing. Accept handles such as `sama`, `@sama`, profile URLs, or multiple comma-separated ids.
-2. Ask the user to provide or configure a `twitterapi.io` API key when `TWITTER_API_KEY` is unavailable. Do not write API keys into files committed to a repository.
+2. TwitterAPI.io has discontinued its API. For live monitoring, confirm the user wants to use Blipbird and has set `BLIPBIRD_API_KEY` locally. Live requests can incur charges. Never ask for the key in chat or commit it.
 3. Confirm pagination depth. Default to `--pages 1`; use a larger number only when the user asks for more history or accepts higher API usage.
 4. Run `scripts/twitter_monitor.py` and generate JSON or CSV output.
 5. If the user wants Feishu/Lark Bitable output, follow `references/feishu-output.md`.
@@ -21,20 +21,20 @@ Use this skill as an execution workflow, not as a long-running daemon. First com
 From this skill directory:
 
 ```bash
-export TWITTER_API_KEY="..."
-python scripts/twitter_monitor.py --accounts sama --pages 1 --format json
+export BLIPBIRD_API_KEY="..."
+python scripts/twitter_monitor.py --provider blipbird --accounts sama --pages 1 --format json
 ```
 
 For multiple accounts:
 
 ```bash
-python scripts/twitter_monitor.py --accounts sama,elonmusk,OpenAI --pages 1 --format csv
+python scripts/twitter_monitor.py --provider blipbird --accounts sama,elonmusk,OpenAI --pages 1 --format csv
 ```
 
 For a JSON account list:
 
 ```bash
-python scripts/twitter_monitor.py --accounts-file assets/accounts.example.json --pages 1
+python scripts/twitter_monitor.py --provider blipbird --accounts-file assets/accounts.example.json --pages 1
 ```
 
 Read `references/twitterapi-setup.md` when the user needs API key setup, account input examples, or command variants.
